@@ -215,6 +215,7 @@ def validate(sdk_source, output, work):
     }
     output.mkdir(parents=True, exist_ok=True)
     shutil.copytree(dist, output / "dist")
+    shutil.copytree(wheelhouse, output / "dependency-wheels")
     shutil.copy2(work / "pytest.xml", output / "pytest.xml")
     shutil.copy2(work / "wheel-smoke.json", output / "wheel-smoke.json")
     (output / "validation.json").write_text(json.dumps(report, indent=2) + "\n")
