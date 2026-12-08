@@ -17,3 +17,9 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
     secrets: inherit
+
+  compatibility:
+    needs: validate
+    uses: ./.github/workflows/compatibility.yml
+    with:
+      wheel-artifact: toolframe-fastmcp-ubuntu-24.04
