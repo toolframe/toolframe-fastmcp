@@ -47,8 +47,12 @@ documents that compatibility fix.
 | File | Trigger and behavior |
 | --- | --- |
 | `.github/workflows/ci.yml` | Push to `main`, pull request, or manual run; calls the shared validation workflow. New CI runs supersede older runs for the same ref. |
-| `.github/workflows/validate.yml` | Ubuntu 24.04 builds the package and pinned SDK, runs the full suite, then uploads the wheels and evidence for seven days. The macOS 15 ARM64 consumer installs those exact wheels, checks native cryptography and connects a live FastMCP HTTP client. Both jobs use Python 3.14.7 and uv 0.12.8. |
+| `.github/workflows/validate.yml` | Ubuntu 24.04 builds the package and pinned SDK, runs the full suite, then uploads the wheels and evidence for seven days. The macOS 15 ARM64 consumer installs those exact wheels, checks native cryptography, connects a live FastMCP HTTP client, and exercises workspace cleanup with symlinks, `lsof` and a live child process. Both jobs use Python 3.14.7 and uv 0.12.8. |
 | `.github/workflows/publish.yml` | Manually selecting a matching version tag runs release validation. After the Linux and macOS checks pass, the publish job uploads the distributions from that run's Ubuntu artifact. |
+
+The `code-quality` job runs the pinned Ruff lint and format hooks on pull
+requests and pushes to `main`. Manual package and release validation run their
+own lint check.
 
 Actions are pinned to full commit IDs with version comments. Default permissions
 are `contents: read`; only the publishing job receives `id-token: write`.

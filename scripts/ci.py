@@ -93,17 +93,19 @@ def validate(sdk_source, output, work):
 
     run("uv", "sync", "--locked", "--python", sys.executable, cwd=project, env=env)
     test_python = work / "test-env/bin/python"
-    run(
-        test_python,
-        "-m",
-        "ruff",
-        "check",
-        "src",
-        "tests",
-        "scripts",
-        cwd=project,
-        env=env,
-    )
+    run_lint = env.get("TOOLFRAME_LINT_IN_QUALITY") != "1"
+    if run_lint:
+        run(
+            test_python,
+            "-m",
+            "ruff",
+            "check",
+            "src",
+            "tests",
+            "scripts",
+            cwd=project,
+            env=env,
+        )
     run(
         test_python,
         "-m",
@@ -203,7 +205,7 @@ def validate(sdk_source, output, work):
         },
         "checks": [
             "locked fresh development environment",
-            "ruff",
+            *(["ruff"] if run_lint else []),
             "pytest",
             "uv build --no-sources",
             "twine check --strict",

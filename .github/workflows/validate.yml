@@ -38,8 +38,12 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: false
-      - name: Lint, test, build and install in clean environments
-        run: python scripts/ci.py --output-dir "$RUNNER_TEMP/fastmcp-validation"
+      - name: Test, build and install in clean environments
+        env:
+          TOOLFRAME_LINT_IN_QUALITY: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '1' || '0' }}
+        run: |
+          command -v lsof
+          python scripts/ci.py --output-dir "$RUNNER_TEMP/fastmcp-validation"
       - name: Save validated package and evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -80,6 +84,11 @@ jobs:
           version=$(python -c 'import json; print(json.load(open("validated/validation.json"))["version"])')
           "$runtime/bin/python" -I "$GITHUB_WORKSPACE/scripts/wheel-smoke.py" \
             --expected-version "$version" --output "$RUNNER_TEMP/wheel-smoke.json"
+      - name: Exercise native workspace cleanup and live-process detection
+        shell: bash
+        run: |
+          command -v lsof
+          python -I tests/test_verification_workspace.py -v
       - name: Save the native cryptography and MCP HTTP smoke result
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
