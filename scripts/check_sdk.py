@@ -53,7 +53,10 @@ def main():
         ],
         check=True,
     )
-    (sdk_wheel,) = (selection / "wheels").glob("toolframe_sdk-*.whl")
+    wheel_urls = dict(
+        line.split(" @ ", 1) for line in constraints.read_text().splitlines()
+    )
+    sdk_wheel = Path.from_uri(wheel_urls["toolframe-sdk"])
     subprocess.run(
         [
             sys.executable,

@@ -40,8 +40,9 @@ commit-pinned test runner.
 After the release commit and matching tag are available remotely, manually run
 `publish.yml` at the matching `v<project.version>` tag to publish to PyPI.
 A branch or mismatched tag is rejected. Downloaded files are the artifacts from
-that run; the publishing job does not rebuild them. Published files cannot be
-replaced under the same version.
+that run. The publishing job requires exactly one project wheel and one sdist,
+and matches both SHA-256 hashes against the validation evidence before
+upload. Published files are immutable.
 
 After PyPI publication, verify a clean installation:
 

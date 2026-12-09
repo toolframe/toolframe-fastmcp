@@ -119,7 +119,6 @@ def validate(output, work):
         env=env,
     )
     env["UV_CONSTRAINT"] = str(constraints)
-    [sdk_wheel] = (selection / "wheels").glob("toolframe_sdk-*.whl")
     sdk = json.loads((selection / "selection.json").read_text())["packages"][
         "toolframe-sdk"
     ]
@@ -158,7 +157,6 @@ def validate(output, work):
         "--strict",
         "-r",
         requirements,
-        sdk_wheel,
         wheel,
         cwd=work,
         env=env,
@@ -214,7 +212,6 @@ def validate(output, work):
         "--python",
         smoke_python,
         "--strict",
-        sdk_wheel,
         wheel,
         cwd=work,
         env=env,
@@ -260,7 +257,9 @@ def validate(output, work):
         ],
     }
     output.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(dist, output / "dist")
+    (output / "dist").mkdir()
+    for artifact in (wheel, sdist):
+        shutil.copy2(artifact, output / "dist" / artifact.name)
     shutil.copytree(selection, output / "sdk-selection")
     shutil.copy2(work / "pytest.xml", output / "pytest.xml")
     shutil.copy2(work / "wheel-smoke.json", output / "wheel-smoke.json")
