@@ -21,14 +21,6 @@ jobs:
         with:
           path: toolframe-fastmcp
           persist-credentials: false
-      - name: Check out pinned SDK from the trusted repository owner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ vars.TOOLFRAME_REPOSITORY_OWNER || github.repository_owner }}/toolframe-sdk
-          token: ${{ secrets.TOOLFRAME_READ_TOKEN || github.token }}
-          ref: 2cd153ec36c585a9adb5ad566effc2985d9e222d
-          path: toolframe-sdk
-          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -78,12 +70,19 @@ jobs:
         run: |
           runtime="$RUNNER_TEMP/runtime"
           uv venv --python 3.14.7 "$runtime"
+          shopt -s nullglob
+          wheels=(validated/dist/*.whl)
+          test "${#wheels[@]}" = 1
+          python -I "$GITHUB_WORKSPACE/scripts/pypi_selection.py" verify \
+            --directory validated/sdk-selection --candidate-wheel "${wheels[0]}" \
+            --wheel-constraints "$RUNNER_TEMP/selected-wheels.txt"
           uv pip install --python "$runtime/bin/python" --no-sources --strict \
-            validated/dependency-wheels/toolframe_sdk-*.whl validated/dist/*.whl
+            --constraint "$RUNNER_TEMP/selected-wheels.txt" "${wheels[0]}"
           uv pip check --python "$runtime/bin/python"
           version=$(python -c 'import json; print(json.load(open("validated/validation.json"))["version"])')
+          sdk=$(python -c 'import json; print(json.load(open("validated/sdk-selection/selection.json"))["packages"]["toolframe-sdk"]["version"])')
           "$runtime/bin/python" -I "$GITHUB_WORKSPACE/scripts/wheel-smoke.py" \
-            --expected-version "$version" --output "$RUNNER_TEMP/wheel-smoke.json"
+            --expected-version "$version" --expected-sdk "$sdk" --output "$RUNNER_TEMP/wheel-smoke.json"
       - name: Exercise native workspace cleanup and live-process detection
         shell: bash
         run: |

@@ -16,7 +16,6 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-SDK_COMMIT = "2cd153ec36c585a9adb5ad566effc2985d9e222d"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -63,10 +62,8 @@ def check_licenses(project, wheel, sdist):
     print("Wheel and sdist retain LICENSE and NOTICE unchanged", flush=True)
 
 
-def validate(sdk_source, output, work):
+def validate(output, work):
     project = work / "toolframe-fastmcp"
-    sdk = work / "toolframe-sdk"
-    sdk.mkdir()
     copy_working_tree(project)
     env = os.environ.copy()
     for key in ("VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME"):
@@ -78,21 +75,95 @@ def validate(sdk_source, output, work):
         PYTHONNOUSERSITE="1",
     )
     print(f"Disposable validation workspace: {work}", flush=True)
-    archive_path = work / "sdk.tar"
+    dist = work / "dist"
     run(
-        "git",
-        "archive",
-        "--format=tar",
-        f"--output={archive_path}",
-        SDK_COMMIT,
-        cwd=sdk_source,
+        "uv",
+        "build",
+        "--no-sources",
+        "--python",
+        sys.executable,
+        "--out-dir",
+        dist,
+        project,
+        cwd=work,
         env=env,
     )
-    with tarfile.open(archive_path) as archive:
-        archive.extractall(sdk, filter="data")
-
-    run("uv", "sync", "--locked", "--python", sys.executable, cwd=project, env=env)
+    [wheel] = dist.glob("*.whl")
+    [sdist] = dist.glob("*.tar.gz")
+    selection = work / "sdk-selection"
+    run(
+        sys.executable,
+        "-I",
+        project / "scripts/pypi_selection.py",
+        "resolve",
+        "--candidate-wheel",
+        wheel,
+        "--output",
+        selection,
+        cwd=work,
+        env=env,
+    )
+    constraints = work / "selected-wheels.txt"
+    run(
+        sys.executable,
+        "-I",
+        project / "scripts/pypi_selection.py",
+        "verify",
+        "--directory",
+        selection,
+        "--candidate-wheel",
+        wheel,
+        "--wheel-constraints",
+        constraints,
+        cwd=work,
+        env=env,
+    )
+    env["UV_CONSTRAINT"] = str(constraints)
+    [sdk_wheel] = (selection / "wheels").glob("toolframe_sdk-*.whl")
+    sdk = json.loads((selection / "selection.json").read_text())["packages"][
+        "toolframe-sdk"
+    ]
+    requirements = work / "test-requirements.txt"
+    run(
+        "uv",
+        "export",
+        "--locked",
+        "--no-hashes",
+        "--no-emit-project",
+        "--no-emit-package",
+        "toolframe-sdk",
+        "--output-file",
+        requirements,
+        "--quiet",
+        cwd=project,
+        env=env,
+    )
     test_python = work / "test-env/bin/python"
+    run(
+        "uv",
+        "venv",
+        "--python",
+        sys.executable,
+        test_python.parent.parent,
+        cwd=work,
+        env=env,
+    )
+    run(
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        test_python,
+        "--no-sources",
+        "--strict",
+        "-r",
+        requirements,
+        sdk_wheel,
+        wheel,
+        cwd=work,
+        env=env,
+    )
+    run("uv", "pip", "check", "--python", test_python, cwd=work, env=env)
     run_lint = env.get("TOOLFRAME_LINT_IN_QUALITY") != "1"
     if run_lint:
         run(
@@ -112,39 +183,11 @@ def validate(sdk_source, output, work):
         "pytest",
         "-q",
         f"--junitxml={work / 'pytest.xml'}",
-        cwd=project,
+        project / "tests",
+        cwd=work,
         env=env,
     )
 
-    wheelhouse = work / "wheelhouse"
-    run(
-        "uv",
-        "build",
-        "--no-sources",
-        "--wheel",
-        "--python",
-        sys.executable,
-        "--out-dir",
-        wheelhouse,
-        sdk,
-        cwd=work,
-        env=env,
-    )
-    dist = work / "dist"
-    run(
-        "uv",
-        "build",
-        "--no-sources",
-        "--python",
-        sys.executable,
-        "--out-dir",
-        dist,
-        project,
-        cwd=work,
-        env=env,
-    )
-    [wheel] = dist.glob("*.whl")
-    [sdist] = dist.glob("*.tar.gz")
     run(
         "uv",
         "tool",
@@ -164,7 +207,6 @@ def validate(sdk_source, output, work):
     smoke_env = work / "wheel-env"
     run("uv", "venv", "--python", sys.executable, smoke_env, cwd=work, env=env)
     smoke_python = smoke_env / "bin/python"
-    [sdk_wheel] = wheelhouse.glob("toolframe_sdk-*.whl")
     run(
         "uv",
         "pip",
@@ -187,6 +229,8 @@ def validate(sdk_source, output, work):
         project / "scripts/wheel-smoke.py",
         "--expected-version",
         version,
+        "--expected-sdk",
+        sdk["version"],
         "--output",
         work / "wheel-smoke.json",
         cwd=work,
@@ -197,14 +241,14 @@ def validate(sdk_source, output, work):
         "platform": platform.platform(),
         "machine": platform.machine(),
         "uv": run("uv", "--version", cwd=work, env=env, capture=True),
-        "sdk_commit": SDK_COMMIT,
+        "sdk": sdk,
         "version": version,
         "artifacts": {
             artifact.name: hashlib.sha256(artifact.read_bytes()).hexdigest()
             for artifact in (wheel, sdist)
         },
         "checks": [
-            "locked fresh development environment",
+            "locked development tools with the selected PyPI SDK wheel",
             *(["ruff"] if run_lint else []),
             "pytest",
             "uv build --no-sources",
@@ -217,7 +261,7 @@ def validate(sdk_source, output, work):
     }
     output.mkdir(parents=True, exist_ok=True)
     shutil.copytree(dist, output / "dist")
-    shutil.copytree(wheelhouse, output / "dependency-wheels")
+    shutil.copytree(selection, output / "sdk-selection")
     shutil.copy2(work / "pytest.xml", output / "pytest.xml")
     shutil.copy2(work / "wheel-smoke.json", output / "wheel-smoke.json")
     (output / "validation.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -226,9 +270,6 @@ def validate(sdk_source, output, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--sdk-source", type=Path, default=ROOT.parent / "toolframe-sdk"
-    )
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     if sys.version_info[:3] != (3, 14, 7):
@@ -239,7 +280,7 @@ def main():
             "--output-dir must be absent or empty; existing output is never reused"
         )
     with tempfile.TemporaryDirectory(prefix="toolframe-fastmcp-ci-") as directory:
-        validate(args.sdk_source.resolve(), output, Path(directory))
+        validate(output, Path(directory))
 
 
 if __name__ == "__main__":

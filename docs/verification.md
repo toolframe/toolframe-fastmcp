@@ -8,6 +8,11 @@ uv run python scripts/verify-gateway.py \
   --wheelhouse ../toolframe-core/wheelhouse
 ```
 
+Include exactly one FastMCP wheel matching this checkout's project version in
+the wheelhouse. The probe installs that file and records its SHA-256. Core
+resolves the LLMs.txt peer using the configured index and wheelhouse, including
+its normal offline behavior.
+
 This creates a disposable application and two ordinary fixture plugins. Two real
 FastMCP clients exercise admitted-call draining, a backend-only replacement that
 retains MCP sessions, a catalog/schema change that replaces the MCP worker, and

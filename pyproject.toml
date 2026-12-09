@@ -34,9 +34,6 @@ dev = [
     "ruff>=0.12,<1",
 ]
 
-[tool.uv.sources]
-toolframe-sdk = { path = "../toolframe-sdk", editable = true }
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

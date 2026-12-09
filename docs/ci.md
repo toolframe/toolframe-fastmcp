@@ -9,35 +9,29 @@ uv run --isolated --no-project --python 3.14.7 python scripts/ci.py \
   --output-dir "$(mktemp -d "${TMPDIR:-/tmp}/toolframe-fastmcp-result.XXXXXX")"
 ```
 
-The script prints the result directory. It accepts an absent or empty output
-directory and refuses to reuse existing output. `--sdk-source /path/to/toolframe-sdk`
-selects the SDK Git checkout (the default is `../toolframe-sdk`). That checkout
-must contain commit `2cd153ec36c585a9adb5ad566effc2985d9e222d`.
+The script prints the result directory, which must be absent or empty.
+It copies this checkout, including tracked edits and non-ignored files, into a
+temporary workspace and creates fresh test and runtime environments.
 
-Every run copies the current tracked and non-ignored files, including local
-edits, to a temporary workspace and extracts the SDK from that exact commit.
-It creates a new uv cache, test environment and wheel environment. It does not
-write into the sibling checkout, reuse either repository's `.venv` or `dist`,
-or update the committed lockfile. It performs these checks in order:
-
-1. `uv sync --locked` against the existing lockfile, followed by
-   `ruff check src tests scripts` and the complete existing `pytest` suite.
-2. A new SDK wheel and this project's sdist/wheel using `uv build --no-sources`.
-   uv builds the provider wheel from the newly built sdist.
+1. Build the provider sdist and its wheel with `uv build --no-sources`.
+   Read the SDK range from the built wheel, resolve the newest compatible
+   stable, non-yanked SDK on PyPI, and verify the downloaded wheel's SHA-256.
+2. Install the candidate, selected SDK and the locked development dependencies.
+   Run `uv pip check`, `ruff check src tests scripts` and the full pytest suite.
 3. `twine==7.0.0 check --strict` for both provider distributions and byte-for-byte
    preservation of their `LICENSE` and `NOTICE` files.
-4. A fresh installation of the provider wheel and pinned SDK wheel, resolving
+4. A fresh installation of the provider wheel and selected SDK wheel, resolving
    all runtime dependencies normally, followed by `uv pip check`.
 5. `python -I` outside the source tree to verify installed module paths and
    versions, load the `toolframe.plugins` entry point, exercise cryptography's
    native encryption/decryption, and connect a real FastMCP client to the
    installed provider's private HTTP listener.
 
-Successful runs export the provider wheel and sdist under `dist/`, the pinned
-SDK wheel under `dependency-wheels/`, and `pytest.xml`, `wheel-smoke.json` and
-`validation.json` as evidence. The validation report includes package hashes,
-versions, platform and SDK commit. Temporary source trees and environments
-are removed when the script exits. PyPI publication takes the files in `dist/`.
+Successful runs export the provider wheel and sdist under `dist/`, plus
+`pytest.xml`, `wheel-smoke.json` and `validation.json`. The `sdk-selection/`
+directory contains the selected SDK wheel, exact constraints and
+`selection.json` with versions, PyPI URLs and SHA-256 hashes. PyPI publication
+uses the files in `dist/`.
 Twine 7.0.0 is required for the current build backend's metadata 2.5 output;
 [Twine's changelog](https://twine.readthedocs.io/en/stable/changelog.html#twine-7-0-0-2026-07-27)
 documents that compatibility fix.
@@ -47,7 +41,7 @@ documents that compatibility fix.
 | File | Trigger and behavior |
 | --- | --- |
 | `.github/workflows/ci.yml` | Push to `main`, pull request, or manual run; calls the shared validation workflow. New CI runs supersede older runs for the same ref. |
-| `.github/workflows/validate.yml` | Ubuntu 24.04 builds the package and pinned SDK, runs the full suite, then uploads the wheels and evidence for seven days. The macOS 15 ARM64 consumer installs those exact wheels, checks native cryptography, connects a live FastMCP HTTP client, and exercises workspace cleanup with symlinks, `lsof` and a live child process. Both jobs use Python 3.14.7 and uv 0.12.8. |
+| `.github/workflows/validate.yml` | Ubuntu 24.04 builds the candidate, selects the PyPI SDK, runs the full suite, then uploads the wheels and evidence for seven days. The macOS 15 ARM64 consumer installs those exact wheels, checks native cryptography, connects a live FastMCP HTTP client, and exercises workspace cleanup with symlinks, `lsof` and a live child process. Both jobs use Python 3.14.7 and uv 0.12.8. |
 | `.github/workflows/publish.yml` | Manually selecting a matching version tag runs release validation. After the Linux and macOS checks pass, the publish job uploads the distributions from that run's Ubuntu artifact. |
 
 The `code-quality` job runs the pinned Ruff lint and format hooks on pull
@@ -60,11 +54,10 @@ There is no PR upload or `pull_request_target` execution. The reusable workflow
 has no concurrency group, so it cannot cancel its caller. Publishing uses a
 separate non-cancelling concurrency group for each tag and target.
 
-The SDK checkout uses
-`${{ vars.TOOLFRAME_REPOSITORY_OWNER || github.repository_owner }}/toolframe-sdk`
-at the full commit above. A fork pull request uses the base repository's owner,
-not the contributor's owner. Local validation also extracts this commit even if
-the sibling checkout has advanced or contains uncommitted edits.
+The latest SDK compatibility job reuses the selection from package validation.
+The minimum job resolves the SDK floor in the project's dependency range.
+Standalone compatibility runs resolve the applicable endpoint independently.
+The weekly run checks the latest release.
 
 Runner labels and architectures follow the
 [official GitHub runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -73,7 +66,7 @@ Python and uv setup follow the
 
 ## Publication
 
-See [releasing](releasing.md) for dependency order, private repository access,
+See [releasing](releasing.md) for dependency order,
 Trusted Publisher bindings, version tags and consumer installation checks.
 
 ## Platform and integration limits

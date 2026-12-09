@@ -32,11 +32,8 @@ Follow [PyPI's Trusted Publishing guide](https://docs.pypi.org/trusted-publisher
 Only the publishing job receives `id-token: write`; no PyPI API-token secret is
 needed. Configure environment reviewers and release-tag protections as appropriate.
 
-Jobs that fetch sibling repositories support the optional read-only
-`TOOLFRAME_READ_TOKEN` GitHub secret. It must be able to read those repositories
-while they are private. Public siblings require no extra token; secrets are not
-available to untrusted fork PRs. `TOOLFRAME_REPOSITORY_OWNER` overrides the trusted
-sibling owner where the workflow exposes that variable.
+The SDK wheel comes from PyPI. The compatibility check uses a public,
+commit-pinned test runner.
 
 ## Publish and verify
 

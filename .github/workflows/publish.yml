@@ -41,12 +41,12 @@ jobs:
   validate:
     needs: release-tag
     uses: ./.github/workflows/validate.yml
-    secrets: inherit
   compatibility:
     needs: validate
     uses: ./.github/workflows/compatibility.yml
     with:
       wheel-artifact: toolframe-fastmcp-ubuntu-24.04
+      sdk-artifact: toolframe-fastmcp-ubuntu-24.04
 
   publish:
     name: Upload validated distributions
