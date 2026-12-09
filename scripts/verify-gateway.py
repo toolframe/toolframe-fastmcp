@@ -3,12 +3,14 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import shutil
 import signal
 import socket
 import subprocess
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -66,6 +68,7 @@ packages = ["src/{package}"]
                     "id": identifier,
                     "kind": "mcp.tool",
                     "title": identifier,
+                    "required_scopes": [f"{name}.read"],
                     "data": {
                         "service": f"{name}.service",
                         "method": "echo",
@@ -87,9 +90,11 @@ packages = ["src/{package}"]
         "# Gateway fixture\n\nExplicitly packaged documentation.\n"
     )
     (module / "__init__.py").write_text(f"""import asyncio
-from toolframe_sdk import Plugin, PluginDefinition, ServiceSpec, MethodSpec, Resource
+from toolframe_sdk import AuthorizationSpec, MethodSpec, Plugin, PluginDefinition, Resource, ScopeSpec, ServiceSpec
 plugin = PluginDefinition(id={name!r}, factory={package + ":Example"!r},
+    authorization=AuthorizationSpec(scopes={{{name + ".read"!r}: ScopeSpec(title="Read fixture")}}),
     services={{{name + ".service"!r}: ServiceSpec(methods={{"echo": MethodSpec(
+        audience="business", required_scopes=({name + ".read"!r},),
         input_schema={schema!r}, output_schema={{"type":"object"}}, read_only=True)}})}},
     resources=tuple(Resource.model_validate(value) for value in {resources!r}))
 class Example(Plugin):
@@ -129,13 +134,21 @@ async def verify(args):
             check=True,
             timeout=180,
         )
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        version = tomllib.loads(project.read_text())["project"]["version"]
+        candidates = list(wheels.glob(f"toolframe_fastmcp-{version}-*.whl"))
+        if len(candidates) != 1:
+            raise ValueError(
+                f"Expected one toolframe-fastmcp {version} wheel in {wheels}"
+            )
+        candidate = candidates[0]
         alpha = fixture(root, "alpha", "old")
         beta = fixture(root, "beta", "unrelated")
         with (home / "toolframe.toml").open("a") as config:
             # init emits an empty [plugins] table; explicit subtables extend it.
             for name, source in {
-                "fastmcp": "pypi:toolframe-fastmcp==0.3.1",
-                "llms-txt": "pypi:toolframe-llms-txt==0.3.0",
+                "fastmcp": f"wheel:{candidate}",
+                "llms-txt": "pypi:toolframe-llms-txt",
                 "alpha": str(alpha),
                 "beta": str(beta),
             }.items():
@@ -225,7 +238,15 @@ async def verify(args):
             pids = lambda state: {
                 item["id"]: item["runtime"]["pid"] for item in state["plugins"]
             }
-            report = {"workspace": str(root), "initial": initial, "cases": []}
+            report = {
+                "workspace": str(root),
+                "candidate": {
+                    "filename": candidate.name,
+                    "sha256": hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                },
+                "initial": initial,
+                "cases": [],
+            }
             async with Client(base + "/mcp") as first, Client(base + "/mcp") as second:
                 tools = await first.list_tools()
                 assert len(tools) == 1

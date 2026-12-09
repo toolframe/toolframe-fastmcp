@@ -20,10 +20,10 @@ import toolframe_fastmcp
 from toolframe_fastmcp import McpProvider, plugin
 
 
-async def smoke(expected_version):
+async def smoke(expected_version, expected_sdk):
     expected = {
         "toolframe-fastmcp": expected_version,
-        "toolframe-sdk": "0.4.0",
+        "toolframe-sdk": expected_sdk,
         "fastmcp": "4.0.0",
         "cryptography": "50.0.2",
         "uvicorn": "0.42.0",
@@ -75,9 +75,10 @@ async def smoke(expected_version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-version", required=True)
+    parser.add_argument("--expected-sdk", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = asyncio.run(smoke(args.expected_version))
+    report = asyncio.run(smoke(args.expected_version, args.expected_sdk))
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2), flush=True)
 

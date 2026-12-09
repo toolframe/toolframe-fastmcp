@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import json
+import runpy
 import sys
 import tempfile
 import unittest
@@ -50,6 +51,19 @@ class GatewayVerifierLifecycleTests(unittest.TestCase):
 
     def summaries(self):
         return list(self.output.parent.glob("gateway.json.logs/*/workspace.json"))
+
+    def test_gateway_fixture_declares_the_scope_of_its_mcp_method(self):
+        source = verifier.fixture(self.root, "alpha", "test")
+        definition = runpy.run_path(str(source / "src/fixture_alpha/__init__.py"))[
+            "plugin"
+        ]
+        method = definition.services["alpha.service"].methods["echo"]
+        (tool,) = [
+            resource for resource in definition.resources if resource.kind == "mcp.tool"
+        ]
+        self.assertEqual(method.audience, "business")
+        self.assertEqual(tool.required_scopes, method.required_scopes)
+        self.assertIn("alpha.read", definition.authorization.scopes)
 
     def test_initialization_failure_saves_logs_and_retains_only_latest_scratch(self):
         for _ in range(2):

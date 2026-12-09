@@ -18,7 +18,7 @@ Core’s gateway serves the accepted tool catalog over stateful Streamable HTTP 
 In a running [Toolframe application](https://github.com/toolframe/toolframe-core#readme):
 
 ```sh
-toolframe --home APP plugin add pypi:toolframe-fastmcp==0.3.1 --enable
+toolframe --home APP plugin add pypi:toolframe-fastmcp --enable
 ```
 
 Use Python 3.14+ and a compatible Core/SDK pair. Add a business plugin with MCP

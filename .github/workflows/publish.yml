@@ -41,12 +41,12 @@ jobs:
   validate:
     needs: release-tag
     uses: ./.github/workflows/validate.yml
-    secrets: inherit
   compatibility:
     needs: validate
     uses: ./.github/workflows/compatibility.yml
     with:
       wheel-artifact: toolframe-fastmcp-ubuntu-24.04
+      sdk-artifact: toolframe-fastmcp-ubuntu-24.04
 
   publish:
     name: Upload validated distributions
@@ -63,6 +63,21 @@ jobs:
         with:
           name: toolframe-fastmcp-ubuntu-24.04
           path: validated
+      - name: Match both release files to the tested SHA-256 hashes
+        working-directory: validated/dist
+        shell: bash
+        run: |
+          shopt -s dotglob nullglob
+          wheels=(toolframe_fastmcp-*.whl)
+          sdists=(toolframe_fastmcp-*.tar.gz)
+          files=(*)
+          if (( ${#wheels[@]} != 1 || ${#sdists[@]} != 1 || ${#files[@]} != 2 )); then
+            echo "Expected exactly one project wheel and one sdist" >&2
+            exit 1
+          fi
+          sha256sum -- * | LC_ALL=C sort > "$RUNNER_TEMP/upload.sha256"
+          jq -er '.artifacts | to_entries[] | "\(.value)  \(.key)"' ../validation.json | LC_ALL=C sort > "$RUNNER_TEMP/validated.sha256"
+          cmp "$RUNNER_TEMP/upload.sha256" "$RUNNER_TEMP/validated.sha256"
       - name: Publish with PyPI Trusted Publishing
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
         with:

@@ -32,19 +32,17 @@ Follow [PyPI's Trusted Publishing guide](https://docs.pypi.org/trusted-publisher
 Only the publishing job receives `id-token: write`; no PyPI API-token secret is
 needed. Configure environment reviewers and release-tag protections as appropriate.
 
-Jobs that fetch sibling repositories support the optional read-only
-`TOOLFRAME_READ_TOKEN` GitHub secret. It must be able to read those repositories
-while they are private. Public siblings require no extra token; secrets are not
-available to untrusted fork PRs. `TOOLFRAME_REPOSITORY_OWNER` overrides the trusted
-sibling owner where the workflow exposes that variable.
+The SDK wheel comes from PyPI. The compatibility check uses a public,
+commit-pinned test runner.
 
 ## Publish and verify
 
 After the release commit and matching tag are available remotely, manually run
 `publish.yml` at the matching `v<project.version>` tag to publish to PyPI.
 A branch or mismatched tag is rejected. Downloaded files are the artifacts from
-that run; the publishing job does not rebuild them. Published files cannot be
-replaced under the same version.
+that run. The publishing job requires exactly one project wheel and one sdist,
+and matches both SHA-256 hashes against the validation evidence before
+upload. Published files are immutable.
 
 After PyPI publication, verify a clean installation:
 
