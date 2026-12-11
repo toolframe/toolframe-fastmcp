@@ -335,6 +335,7 @@ plugin = PluginDefinition(
             "session_idle_timeout": {
                 "type": "number",
                 "exclusiveMinimum": 0,
+                "x-toolframe-env": True,
                 "description": "Idle session timeout in seconds; defaults to the "
                 "FastMCP setting when set, otherwise 1800 seconds.",
             },
