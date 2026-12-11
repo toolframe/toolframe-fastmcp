@@ -12,11 +12,18 @@ See the MCP authentication guide in the core repository for configuration detail
 
 ## Session lifetime
 
-Stateful sessions expire after 1800 seconds with no HTTP request in flight.
-The provider's optional `session_idle_timeout` configuration accepts a positive,
-finite number of seconds and takes precedence over FastMCP's
-`FASTMCP_HTTP_SESSION_IDLE_TIMEOUT` environment setting. When neither is set,
-the provider uses 1800 seconds; inactivity expiry cannot be disabled with `null`.
+The idle timeout for stateful sessions must be a positive, finite number of
+seconds. Toolframe uses the first available value in this order.
+
+1. `TOOLFRAME_PLUGIN__FASTMCP__SESSION_IDLE_TIMEOUT` in Core's environment.
+2. `session_idle_timeout` in `[plugins.fastmcp.config]` in `toolframe.toml`.
+3. FastMCP's `http_session_idle_timeout` setting, configurable with
+   `FASTMCP_HTTP_SESSION_IDLE_TIMEOUT`.
+4. The default of 1800 seconds.
+
+The scoped variable requires a Core version that resolves `x-toolframe-env`
+and a provider version that marks `session_idle_timeout`.
+
 An open GET event stream or an in-flight tool request keeps a session active.
 After expiry, the old session ID returns HTTP 404 and the client must initialize
 a new session. Client DELETE and provider shutdown also release sessions.
