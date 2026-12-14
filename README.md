@@ -13,6 +13,8 @@
 Expose Toolframe business tools to MCP clients through FastMCP.
 Core’s gateway serves the accepted tool catalog over stateful Streamable HTTP at `/mcp`.
 
+[Toolframe Docs](https://toolframe.github.io/toolframe-docs/) · [Publish an MCP tool](https://toolframe.github.io/toolframe-docs/plugins/fastmcp/)
+
 ## Quick start
 
 In a running [Toolframe application](https://github.com/toolframe/toolframe-core#readme):
